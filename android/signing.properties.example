@@ -1,0 +1,6 @@
+# Copy this file to signing.properties and fill with your release keystore.
+# Never commit signing.properties or *.jks files to version control.
+storeFile=../../keystore/bayan-release.jks
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyAlias=bayan-release
+keyPassword=REPLACE_WITH_KEY_PASSWORD

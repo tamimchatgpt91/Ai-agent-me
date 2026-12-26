@@ -1,0 +1,6 @@
+{
+  "name": "Bayan Studio — Bilingual AI & Document Platform",
+  "description": "Cloud-connected bilingual (Arabic/English) multi-model AI assistant, batch document processor, interactive OCR editor with word-level text-to-speech, and cross-device workspace.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

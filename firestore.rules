@@ -1,0 +1,351 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerId(ownerId) {
+      return isSignedIn() && ownerId == request.auth.uid;
+    }
+
+    // ---- Entity Validators ----
+    function isValidUserPrefs(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'language', 'theme', 'defaultProvider', 'defaultModel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'language', 'theme', 'defaultProvider', 'defaultModel', 'retentionDays', 'devices', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.language in ['en', 'ar']
+        && data.theme in ['light', 'dark']
+        && data.defaultProvider in ['gemini', 'openai', 'anthropic', 'deepseek', 'qwen']
+        && data.defaultModel is string && data.defaultModel.size() >= 1 && data.defaultModel.size() <= 100
+        && (!('retentionDays' in data) || (data.retentionDays is number && data.retentionDays >= 7 && data.retentionDays <= 3650))
+        && (!('devices' in data) || (data.devices is list && data.devices.size() <= 5 && (data.devices.size() == 0 || data.devices[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'activeProvider', 'activeModel', 'language', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'activeProvider', 'activeModel', 'language', 'messageCount', 'lastPreview', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.activeProvider in ['gemini', 'openai', 'anthropic', 'deepseek', 'qwen']
+        && data.activeModel is string && data.activeModel.size() >= 1 && data.activeModel.size() <= 100
+        && data.language in ['en', 'ar', 'mixed']
+        && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 50000
+        && (!('lastPreview' in data) || (data.lastPreview is string && data.lastPreview.size() <= 240))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, conversationId) {
+      return data.keys().hasAll(['ownerId', 'conversationId', 'role', 'content', 'provider', 'model', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'conversationId', 'role', 'content', 'provider', 'model', 'sources', 'attachments', 'generatedFiles', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.conversationId == conversationId
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() <= 45000
+        && data.provider in ['gemini', 'openai', 'anthropic', 'deepseek', 'qwen']
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 100
+        && (!('sources' in data) || (data.sources is list && data.sources.size() <= 15 && (data.sources.size() == 0 || data.sources[0] is map)))
+        && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 30 && (data.attachments.size() == 0 || data.attachments[0] is map)))
+        && (!('generatedFiles' in data) || (data.generatedFiles is list && data.generatedFiles.size() <= 10 && (data.generatedFiles.size() == 0 || data.generatedFiles[0] is map)))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOcrDocument(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'sourceFileName', 'sourceMimeType', 'detectedLanguage', 'direction', 'pageCount', 'plainText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'sourceFileName', 'sourceMimeType', 'detectedLanguage', 'direction', 'pageCount', 'plainText', 'fidelityNotes', 'tableCount', 'sampleAssetPath', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.sourceFileName is string && data.sourceFileName.size() >= 1 && data.sourceFileName.size() <= 240
+        && data.sourceMimeType is string && data.sourceMimeType.size() >= 1 && data.sourceMimeType.size() <= 120
+        && data.detectedLanguage in ['ar', 'en', 'mixed']
+        && data.direction in ['rtl', 'ltr']
+        && data.pageCount is number && data.pageCount >= 1 && data.pageCount <= 500
+        && data.plainText is string && data.plainText.size() <= 100000
+        && (!('fidelityNotes' in data) || (data.fidelityNotes is string && data.fidelityNotes.size() <= 1500))
+        && (!('tableCount' in data) || (data.tableCount is number && data.tableCount >= 0 && data.tableCount <= 500))
+        && (!('sampleAssetPath' in data) || (data.sampleAssetPath is string && data.sampleAssetPath.size() <= 240))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOcrBlock(data, docId) {
+      return data.keys().hasAll(['ownerId', 'docId', 'order', 'type', 'direction', 'alignment', 'text', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'docId', 'order', 'type', 'level', 'direction', 'alignment', 'color', 'fontSize', 'bold', 'italic', 'text', 'rows', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.docId == docId
+        && data.order is number && data.order >= 0 && data.order <= 5000
+        && data.type in ['heading', 'paragraph', 'table', 'list', 'formula']
+        && (!('level' in data) || (data.level is number && data.level >= 1 && data.level <= 6))
+        && data.direction in ['rtl', 'ltr']
+        && data.alignment in ['left', 'center', 'right', 'justify']
+        && (!('color' in data) || (data.color is string && data.color.size() <= 24))
+        && (!('fontSize' in data) || (data.fontSize is number && data.fontSize >= 8 && data.fontSize <= 72))
+        && (!('bold' in data) || data.bold is bool)
+        && (!('italic' in data) || data.italic is bool)
+        && data.text is string && data.text.size() <= 25000
+        && (!('rows' in data) || (data.rows is list && data.rows.size() <= 100 && (data.rows.size() == 0 || data.rows[0] is map)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceFile(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'mimeType', 'category', 'sizeBytes', 'origin', 'format', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'mimeType', 'category', 'sizeBytes', 'origin', 'format', 'batchId', 'downloadUrl', 'status', 'errorMessage', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 140
+        && data.category in ['document', 'spreadsheet', 'presentation', 'image', 'audio', 'video', 'archive', 'export']
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 536870912
+        && data.origin in ['upload', 'generated', 'ocr_export']
+        && data.format is string && data.format.size() >= 1 && data.format.size() <= 24
+        && (!('batchId' in data) || (data.batchId is string && data.batchId.size() <= 128))
+        && (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 400))
+        && data.status in ['queued', 'processing', 'completed', 'failed']
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProcessingJob(data) {
+      return data.keys().hasAll(['ownerId', 'batchId', 'fileName', 'operation', 'status', 'progress', 'attempts', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'batchId', 'fileName', 'operation', 'status', 'progress', 'attempts', 'errorMessage', 'outputFileId', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.batchId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 240
+        && data.operation is string && data.operation.size() >= 1 && data.operation.size() <= 80
+        && data.status in ['queued', 'processing', 'completed', 'failed']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.attempts is number && data.attempts >= 0 && data.attempts <= 20
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500))
+        && (!('outputFileId' in data) || (data.outputFileId is string && data.outputFileId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProviderConfigMeta(data, providerId) {
+      return data.keys().hasAll(['ownerId', 'providerId', 'enabled', 'selectedModel', 'keyConfigured', 'lastStatus', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'providerId', 'enabled', 'selectedModel', 'baseUrl', 'keyConfigured', 'keyHint', 'lastStatus', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.providerId == providerId
+        && providerId in ['openai', 'anthropic', 'deepseek', 'qwen']
+        && data.enabled is bool
+        && data.selectedModel is string && data.selectedModel.size() >= 1 && data.selectedModel.size() <= 100
+        && (!('baseUrl' in data) || (data.baseUrl is string && data.baseUrl.size() <= 240))
+        && data.keyConfigured is bool
+        && (!('keyHint' in data) || (data.keyHint is string && data.keyHint.size() <= 32))
+        && data.lastStatus in ['connected', 'error', 'unconfigured']
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Users (Preferences + Isolated Private PII) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwnerId(userId);
+      allow create: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid
+        && isValidUserPrefs(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid
+        && isValidUserPrefs(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'language', 'theme', 'defaultProvider', 'defaultModel', 'retentionDays', 'devices', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwnerId(userId);
+        allow create: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && userId == request.auth.uid
+          && isValidPrivateProfile(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && userId == request.auth.uid
+          && isValidPrivateProfile(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && userId == request.auth.uid;
+      }
+
+      match /providerConfigs/{providerId} {
+        allow get: if isValidId(userId) && isValidId(providerId) && isOwnerId(userId);
+        allow list: if isValidId(userId) && isOwnerId(userId);
+        allow create: if isVerifiedUser() && isValidId(userId) && isValidId(providerId) && userId == request.auth.uid
+          && isValidProviderConfigMeta(incoming(), providerId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(userId) && isValidId(providerId) && userId == request.auth.uid
+          && isValidProviderConfigMeta(incoming(), providerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().providerId == existing().providerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'enabled', 'selectedModel', 'baseUrl', 'keyConfigured', 'keyHint', 'lastStatus', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(providerId) && userId == request.auth.uid;
+      }
+    }
+
+    // ---- Conversations & Messages ----
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isOwnerId(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(conversationId) && isOwnerId(existing().ownerId)
+        && isValidConversation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'activeProvider', 'activeModel', 'language', 'messageCount', 'lastPreview', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(conversationId) && isOwnerId(existing().ownerId);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId)
+          && isOwnerId(existing().ownerId)
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(conversationId) && isValidId(messageId)
+          && isValidMessage(incoming(), conversationId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow delete: if isVerifiedUser() && isValidId(conversationId) && isValidId(messageId)
+          && isOwnerId(existing().ownerId);
+      }
+    }
+
+    // ---- OCR Documents & Blocks ----
+    match /ocrDocuments/{docId} {
+      allow get: if isValidId(docId) && isOwnerId(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(docId)
+        && isValidOcrDocument(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(docId) && isOwnerId(existing().ownerId)
+        && isValidOcrDocument(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'detectedLanguage', 'direction', 'pageCount', 'plainText', 'fidelityNotes', 'tableCount', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(docId) && isOwnerId(existing().ownerId);
+
+      match /blocks/{blockId} {
+        allow get: if isValidId(docId) && isValidId(blockId)
+          && isOwnerId(existing().ownerId)
+          && get(/databases/$(database)/documents/ocrDocuments/$(docId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/ocrDocuments/$(docId)).data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(docId) && isValidId(blockId)
+          && isValidOcrBlock(incoming(), docId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/ocrDocuments/$(docId))
+          && get(/databases/$(database)/documents/ocrDocuments/$(docId)).data.ownerId == request.auth.uid;
+        allow update: if isVerifiedUser() && isValidId(docId) && isValidId(blockId)
+          && isOwnerId(existing().ownerId)
+          && isValidOcrBlock(incoming(), docId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().docId == existing().docId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'type', 'level', 'direction', 'alignment', 'color', 'fontSize', 'bold', 'italic', 'text', 'rows', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(docId) && isValidId(blockId)
+          && isOwnerId(existing().ownerId);
+      }
+    }
+
+    // ---- Cloud Workspace Files ----
+    match /workspaceFiles/{fileId} {
+      allow get: if isValidId(fileId) && isOwnerId(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(fileId)
+        && isValidWorkspaceFile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(fileId) && isOwnerId(existing().ownerId)
+        && isValidWorkspaceFile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'downloadUrl', 'status', 'errorMessage', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(fileId) && isOwnerId(existing().ownerId);
+    }
+
+    // ---- Processing Jobs ----
+    match /processingJobs/{jobId} {
+      allow get: if isValidId(jobId) && isOwnerId(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(jobId)
+        && isValidProcessingJob(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(jobId) && isOwnerId(existing().ownerId)
+        && isValidProcessingJob(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().batchId == existing().batchId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'progress', 'attempts', 'errorMessage', 'outputFileId', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(jobId) && isOwnerId(existing().ownerId);
+    }
+  }
+}

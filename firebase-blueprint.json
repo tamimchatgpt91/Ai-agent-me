@@ -1,0 +1,207 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Publicly non-sensitive user preferences and synced device slots.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "enum": ["en", "ar"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "defaultProvider": { "type": "string", "enum": ["gemini", "openai", "anthropic", "deepseek", "qwen"] },
+        "defaultModel": { "type": "string", "maxLength": 100 },
+        "retentionDays": { "type": "number" },
+        "devices": { "type": "array", "description": "Up to 5 registered devices (Web + 2 Android devices)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "language", "theme", "defaultProvider", "defaultModel", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Strictly isolated PII document storing the verified user email.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A multi-model AI chat project synced across web and Android devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "activeProvider": { "type": "string", "enum": ["gemini", "openai", "anthropic", "deepseek", "qwen"] },
+        "activeModel": { "type": "string", "maxLength": 100 },
+        "language": { "type": "string", "enum": ["en", "ar", "mixed"] },
+        "messageCount": { "type": "number" },
+        "lastPreview": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "activeProvider", "activeModel", "language", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "An individual message within a conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "maxLength": 45000 },
+        "provider": { "type": "string", "enum": ["gemini", "openai", "anthropic", "deepseek", "qwen"] },
+        "model": { "type": "string", "maxLength": 100 },
+        "sources": { "type": "array", "description": "Up to 15 grounded web citation references." },
+        "attachments": { "type": "array", "description": "Up to 30 file metadata entries." },
+        "generatedFiles": { "type": "array", "description": "Up to 10 generated downloadable files." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "conversationId", "role", "content", "provider", "model", "createdAt"]
+    },
+    "OcrDocument": {
+      "title": "OcrDocument",
+      "description": "Extracted bilingual OCR document with editing state and export metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "sourceFileName": { "type": "string", "maxLength": 240 },
+        "sourceMimeType": { "type": "string", "maxLength": 120 },
+        "detectedLanguage": { "type": "string", "enum": ["ar", "en", "mixed"] },
+        "direction": { "type": "string", "enum": ["rtl", "ltr"] },
+        "pageCount": { "type": "number" },
+        "plainText": { "type": "string", "maxLength": 100000 },
+        "fidelityNotes": { "type": "string", "maxLength": 1500 },
+        "tableCount": { "type": "number" },
+        "sampleAssetPath": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "sourceFileName", "sourceMimeType", "detectedLanguage", "direction", "pageCount", "plainText", "createdAt", "updatedAt"]
+    },
+    "OcrBlock": {
+      "title": "OcrBlock",
+      "description": "Structured editable block (heading, paragraph, table, formula) inside an OCR document.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "type": { "type": "string", "enum": ["heading", "paragraph", "table", "list", "formula"] },
+        "level": { "type": "number" },
+        "direction": { "type": "string", "enum": ["rtl", "ltr"] },
+        "alignment": { "type": "string", "enum": ["left", "center", "right", "justify"] },
+        "color": { "type": "string", "maxLength": 24 },
+        "fontSize": { "type": "number" },
+        "bold": { "type": "boolean" },
+        "italic": { "type": "boolean" },
+        "text": { "type": "string", "maxLength": 25000 },
+        "rows": { "type": "array", "description": "Up to 100 rows for table blocks." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "docId", "order", "type", "direction", "alignment", "text", "updatedAt"]
+    },
+    "WorkspaceFile": {
+      "title": "WorkspaceFile",
+      "description": "Metadata for uploaded, processed, or generated files stored on the server workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 240 },
+        "mimeType": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["document", "spreadsheet", "presentation", "image", "audio", "video", "archive", "export"] },
+        "sizeBytes": { "type": "number" },
+        "origin": { "type": "string", "enum": ["upload", "generated", "ocr_export"] },
+        "format": { "type": "string", "maxLength": 24 },
+        "batchId": { "type": "string", "maxLength": 128 },
+        "downloadUrl": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["queued", "processing", "completed", "failed"] },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "mimeType", "category", "sizeBytes", "origin", "format", "status", "createdAt", "updatedAt"]
+    },
+    "ProcessingJob": {
+      "title": "ProcessingJob",
+      "description": "Batch queue item tracking asynchronous processing progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 240 },
+        "operation": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["queued", "processing", "completed", "failed"] },
+        "progress": { "type": "number" },
+        "attempts": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "outputFileId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "batchId", "fileName", "operation", "status", "progress", "attempts", "createdAt", "updatedAt"]
+    },
+    "ProviderConfigMeta": {
+      "title": "ProviderConfigMeta",
+      "description": "Non-secret AI provider configuration metadata (API keys stay encrypted server-side only).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "enum": ["openai", "anthropic", "deepseek", "qwen"] },
+        "enabled": { "type": "boolean" },
+        "selectedModel": { "type": "string", "maxLength": 100 },
+        "baseUrl": { "type": "string", "maxLength": 240 },
+        "keyConfigured": { "type": "boolean" },
+        "keyHint": { "type": "string", "maxLength": 32 },
+        "lastStatus": { "type": "string", "enum": ["connected", "error", "unconfigured"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerId", "enabled", "selectedModel", "keyConfigured", "lastStatus", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User preferences and registered device sync slots."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Isolated PII profile storing verified email."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "AI assistant conversations owned by the user."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Individual messages belonging to a conversation."
+    },
+    "/ocrDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/OcrDocument" },
+      "description": "OCR-extracted bilingual documents owned by the user."
+    },
+    "/ocrDocuments/{docId}/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/OcrBlock" },
+      "description": "Structured editable blocks and tables belonging to an OCR document."
+    },
+    "/workspaceFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/WorkspaceFile" },
+      "description": "Cloud-synced metadata for uploaded and generated files."
+    },
+    "/processingJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/ProcessingJob" },
+      "description": "Queue records for multi-file batch processing jobs."
+    },
+    "/users/{userId}/providerConfigs/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderConfigMeta" },
+      "description": "Non-secret AI provider settings (keys are stored encrypted server-side)."
+    }
+  }
+}
