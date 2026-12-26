@@ -4,12 +4,20 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services")
 }
 
 val signingPropsFile = rootProject.file("signing.properties")
 val signingProps = Properties().apply {
     if (signingPropsFile.exists()) load(signingPropsFile.inputStream())
+}
+val apiBaseUrl = providers.gradleProperty("API_BASE_URL")
+    .orElse(providers.environmentVariable("API_BASE_URL"))
+    .orElse("")
+    .get()
+    .trimEnd('/')
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {
@@ -23,7 +31,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        buildConfigField("String", "API_BASE_URL", "\"https://your-deployed-bayan-server.run.app\"")
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
 
     signingConfigs {
@@ -41,10 +49,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (signingPropsFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -83,7 +88,31 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
+}
+
+tasks.configureEach {
+    if (name.contains("Release", ignoreCase = true)) {
+        doFirst {
+            check(apiBaseUrl.startsWith("https://")) {
+                "Set API_BASE_URL to the deployed HTTPS backend before building a release APK."
+            }
+            check(file("google-services.json").isFile) {
+                "Add android/app/google-services.json before building a release APK."
+            }
+            check(signingPropsFile.isFile) {
+                "Add android/signing.properties with a release keystore before building a release APK."
+            }
+            val requiredSigningProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+            check(requiredSigningProperties.all { signingProps.getProperty(it).isNullOrBlank().not() }) {
+                "Complete all required values in android/signing.properties."
+            }
+            check(file(signingProps.getProperty("storeFile")).isFile) {
+                "The release keystore file configured in android/signing.properties does not exist."
+            }
+        }
+    }
 }

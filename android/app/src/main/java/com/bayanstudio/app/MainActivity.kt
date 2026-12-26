@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,8 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.work.*
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
@@ -38,6 +39,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     BayanAndroidHome(
                         queuedCount = sharedUris.size,
+                        hasFirebaseConfig = FirebaseApp.getApps(this).isNotEmpty(),
+                        hasApiConfig = BuildConfig.API_BASE_URL.isNotBlank(),
                         onPickFiles = { pickDocuments.launch(arrayOf("*/*")) },
                         onSpeakArabicSample = {
                             tts?.language = Locale("ar", "SA")
@@ -80,7 +83,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun enqueueBatchSync(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        if (BuildConfig.API_BASE_URL.isBlank()) {
+            Toast.makeText(this, "Set the API_BASE_URL before uploading files.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            Toast.makeText(this, "Add the Android Firebase configuration before uploading files.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (uid == null) {
+            Toast.makeText(this, "Sign-in is required before uploading files.", Toast.LENGTH_LONG).show()
+            return
+        }
         val data = workDataOf(
             "uid" to uid,
             "uris" to uris.map { it.toString() }.toTypedArray()
@@ -109,6 +124,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 @Composable
 private fun BayanAndroidHome(
     queuedCount: Int,
+    hasFirebaseConfig: Boolean,
+    hasApiConfig: Boolean,
     onPickFiles: () -> Unit,
     onSpeakArabicSample: () -> Unit,
     onSpeakEnglishSample: () -> Unit
@@ -120,7 +137,9 @@ private fun BayanAndroidHome(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Bayan Studio — Android 12+", style = MaterialTheme.typography.headlineSmall)
-        Text("Cloud sync active via Firebase Auth & Firestore. Queued files: $queuedCount")
+        Text("Firebase Android config: ${if (hasFirebaseConfig) "present" else "missing"}")
+        Text("Backend URL: ${if (hasApiConfig) "configured" else "missing"}")
+        Text("Queued files: $queuedCount")
         Button(onClick = onPickFiles) { Text("Select Files (up to 30)") }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onSpeakArabicSample) { Text("Test AR TTS") }
